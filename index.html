@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Seguimiento</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --azul:#3F4FE0;
+  --azul-oscuro:#2934A6;
+  --azul-suave:#EEF0FD;
+  --fucsia:#D6318F;
+  --fucsia-oscuro:#A11F6C;
+  --fucsia-suave:#FDEAF3;
+  --fondo:#FFFFFF;
+  --fondo-suave:#FAFAF8;
+  --tinta:#1C1B29;
+  --tinta-suave:#6E6C7E;
+  --borde:#ECEAF1;
+  --pendiente-bg:#F3F2F6;
+  --pendiente-fg:#6E6C7E;
+}
+*{box-sizing:border-box;}
+body{
+  margin:0;
+  font-family:'Inter',sans-serif;
+  background:var(--fondo-suave);
+  color:var(--tinta);
+  min-height:100vh;
+}
+h1,h2,h3,.display{
+  font-family:'Sora',sans-serif;
+  font-weight:600;
+  letter-spacing:-0.01em;
+}
+button{
+  font-family:'Inter',sans-serif;
+  cursor:pointer;
+  border:none;
+  border-radius:10px;
+}
+input{
+  font-family:'Inter',sans-serif;
+}
+.btn-primario{
+  background:var(--azul);
+  color:#fff;
+  padding:11px 20px;
+  font-size:14px;
+  font-weight:600;
+  transition:background .15s;
+}
+.btn-primario:hover{background:var(--azul-oscuro);}
+.btn-fucsia{
+  background:var(--fucsia);
+  color:#fff;
+  padding:9px 16px;
+  font-size:13px;
+  font-weight:600;
+  transition:background .15s;
+}
+.btn-fucsia:hover{background:var(--fucsia-oscuro);}
+.btn-fantasma{
+  background:transparent;
+  color:var(--tinta-suave);
+  padding:8px 14px;
+  font-size:13px;
+  font-weight:500;
+  border:1px solid var(--borde);
+}
+.btn-fantasma:hover{border-color:var(--tinta-suave);color:var(--tinta);}
+.btn-ligero{
+  background:var(--fondo);
+  color:var(--tinta);
+  padding:8px 14px;
+  font-size:13px;
+  font-weight:500;
+  border:1px solid var(--borde);
+}
+.btn-ligero:hover{border-color:var(--azul);color:var(--azul);}
+input[type=text],input[type=password]{
+  width:100%;
+  padding:11px 14px;
+  border:1px solid var(--borde);
+  border-radius:10px;
+  font-size:14px;
+  background:#fff;
+  outline:none;
+  transition:border-color .15s;
+}
+input[type=text]:focus,input[type=password]:focus{border-color:var(--azul);}
+.oculto{display:none !important;}
+.badge{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:5px 12px;
+  border-radius:100px;
+  font-size:12.5px;
+  font-weight:600;
+  white-space:nowrap;
+}
+.badge-pendiente{background:var(--pendiente-bg);color:var(--pendiente-fg);}
+.badge-revision{background:var(--fucsia-suave);color:var(--fucsia-oscuro);}
+.badge-aprobado{background:var(--azul-suave);color:var(--azul-oscuro);}
+.badge-punto{width:6px;height:6px;border-radius:50%;background:currentColor;}
+.tarjeta{
+  background:#fff;
+  border:1px solid var(--borde);
+  border-radius:14px;
+  padding:20px;
+}
+.error-msg{color:var(--fucsia-oscuro);font-size:13px;margin-top:6px;min-height:16px;}
+::selection{background:var(--fucsia-suave);}
+</style>
+</head>
+<body>
+
+<div id="raiz" style="max-width:1000px;margin:0 auto;padding:0 20px 60px;"></div>
+
+<script>
+const SUPABASE_URL = 'https://ncmnuocwcvhbtloamikl.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_5P0qtuVjiP0OqLxsIzGinA_nU8BM76F';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const raiz = document.getElementById('raiz');
+let sesion = null;
+
+function marca(sub){
+  return '<div style="display:flex;align-items:center;gap:10px;">'
+    + '<div style="width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--azul),var(--fucsia));flex-shrink:0;"></div>'
+    + '<div><div class="display" style="font-size:17px;line-height:1.1;">Seguimiento</div>'
+    + (sub ? '<div style="font-size:12px;color:var(--tinta-suave);">'+sub+'</div>' : '')
+    + '</div></div>';
+}
+
+async function obtenerConfig(){
+  const { data } = await db.from('configuracion').select('*').eq('id', 1).maybeSingle();
+  if(!data){
+    await db.from('configuracion').insert({ id: 1, admin_password: null });
+    return { adminPassword: null };
+  }
+  return { adminPassword: data.admin_password };
+}
+async function guardarCodigoAdmin(codigo){
+  await db.from('configuracion').upsert({ id: 1, admin_password: codigo });
+}
+
+async function obtenerPlantilla(){
+  const { data } = await db.from('plantilla_pasos').select('*').order('creado_en', { ascending: true });
+  return data || [];
+}
+async function agregarPasoPlantilla(etiqueta){
+  await db.from('plantilla_pasos').insert({ etiqueta });
+}
+async function quitarPasoPlantilla(id){
+  await db.from('plantilla_pasos').delete().eq('id', id);
+}
+
+async function obtenerUsuario(username){
+  const { data } = await db.from('usuarios').select('*').eq('username', username).maybeSingle();
+  return data;
+}
+async function crearUsuario(username, nombre, password){
+  const { data } = await db.from('usuarios').insert({ username, nombre, password }).select().single();
+  return data;
+}
+async function obtenerPasosUsuario(usuarioId){
+  const { data } = await db.from('pasos_usuario').select('*').eq('usuario_id', usuarioId).order('creado_en', { ascending: true });
+  return data || [];
+}
+async function agregarPasoUsuario(usuarioId, etiqueta){
+  await db.from('pasos_usuario').insert({ usuario_id: usuarioId, etiqueta, estado: 'pendiente' });
+}
+async function actualizarEstadoPaso(id, estado){
+  await db.from('pasos_usuario').update({ estado }).eq('id', id);
+}
+async function quitarPasoUsuario(id){
+  await db.from('pasos_usuario').delete().eq('id', id);
+}
+async function listarUsuariosConPasos(){
+  const { data: usuarios } = await db.from('usuarios').select('*').order('nombre', { ascending: true });
+  const resultado = [];
+  for(const u of usuarios || []){
+    const pasos = await obtenerPasosUsuario(u.id);
+    resultado.push({ ...u, steps: pasos });
+  }
+  return resultado;
+}
+
+function render(html){
+  raiz.innerHTML = html;
+}
+
+async function pantallaInicio(){
+  render('<div style="min-height:60vh;display:flex;align-items:center;justify-content:center;">'
+    + '<div style="text-align:center;color:var(--tinta-suave);font-size:14px;">Cargando…</div></div>');
+}
+
+async function pantallaLogin(){
+  render(`
+    <div style="min-height:90vh;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+      <div style="margin-bottom:36px;">${marca('Seguimiento de tareas por persona')}</div>
+      <div class="tarjeta" style="width:100%;max-width:400px;">
+        <div style="display:flex;gap:4px;background:var(--fondo-suave);padding:4px;border-radius:10px;margin-bottom:22px;">
+          <button id="tabEquipo" class="btn-primario" style="flex:1;padding:9px;">Soy del equipo</button>
+          <button id="tabAdmin" class="btn-ligero" style="flex:1;padding:9px;border:none;">Soy responsable</button>
+        </div>
+        <div id="panelEquipo">
+          <label style="font-size:13px;font-weight:500;display:block;margin-bottom:6px;">Nombre</label>
+          <input type="text" id="inNombre" placeholder="Escribe tu nombre" style="margin-bottom:14px;">
+          <label style="font-size:13px;font-weight:500;display:block;margin-bottom:6px;">Contraseña</label>
+          <input type="password" id="inPass" placeholder="Tu contraseña">
+          <p style="font-size:12.5px;color:var(--tinta-suave);margin:10px 0 0;">Si es tu primera vez, esa contraseña queda registrada para ti.</p>
+          <div class="error-msg" id="errEquipo"></div>
+          <button class="btn-primario" style="width:100%;margin-top:10px;" id="btnEntrarEquipo">Entrar</button>
+        </div>
+        <div id="panelAdmin" class="oculto">
+          <label style="font-size:13px;font-weight:500;display:block;margin-bottom:6px;">Código de administración</label>
+          <input type="password" id="inCodigo" placeholder="Código de administración">
+          <p style="font-size:12.5px;color:var(--tinta-suave);margin:10px 0 0;">Si aún no existe un código, el que escribas aquí queda registrado como código del área.</p>
+          <div class="error-msg" id="errAdmin"></div>
+          <button class="btn-primario" style="width:100%;margin-top:10px;" id="btnEntrarAdmin">Entrar</button>
+        </div>
+      </div>
+    </div>
+  `);
+
+  document.getElementById('tabEquipo').onclick = ()=>{
+    document.getElementById('tabEquipo').className='btn-primario';
+    document.getElementById('tabEquipo').style.cssText='flex:1;padding:9px;';
+    document.getElementById('tabAdmin').className='btn-ligero';
+    document.getElementById('tabAdmin').style.cssText='flex:1;padding:9px;border:none;';
+    document.getElementById('panelEquipo').classList.remove('oculto');
+    document.getElementById('panelAdmin').classList.add('oculto');
+  };
+  document.getElementById('tabAdmin').onclick = ()=>{
+    document.getElementById('tabAdmin').className='btn-primario';
+    document.getElementById('tabAdmin').style.cssText='flex:1;padding:9px;';
+    document.getElementById('tabEquipo').className='btn-ligero';
+    document.getElementById('tabEquipo').style.cssText='flex:1;padding:9px;border:none;';
+    document.getElementById('panelAdmin').classList.remove('oculto');
+    document.getElementById('panelEquipo').classList.add('oculto');
+  };
+
+  document.getElementById('btnEntrarEquipo').onclick = async ()=>{
+    const nombre = document.getElementById('inNombre').value.trim();
+    const pass = document.getElementById('inPass').value;
+    const err = document.getElementById('errEquipo');
+    err.textContent='';
+    if(!nombre || !pass){ err.textContent='Escribe tu nombre y tu contraseña.'; return; }
+    const username = nombre.toLowerCase().replace(/\s+/g,'.');
+    let usuario = await obtenerUsuario(username);
+    if(!usuario){
+      usuario = await crearUsuario(username, nombre, pass);
+      const plantilla = await obtenerPlantilla();
+      for(const p of plantilla){
+        await agregarPasoUsuario(usuario.id, p.etiqueta);
+      }
+    } else {
+      if(usuario.password !== pass){ err.textContent='La contraseña no coincide con la registrada.'; return; }
+    }
+    sesion = { role:'usuario', username };
+    pantallaUsuario();
+  };
+
+  document.getElementById('btnEntrarAdmin').onclick = async ()=>{
+    const codigo = document.getElementById('inCodigo').value;
+    const err = document.getElementById('errAdmin');
+    err.textContent='';
+    if(!codigo){ err.textContent='Escribe un código.'; return; }
+    let cfg = await obtenerConfig();
+    if(!cfg.adminPassword){
+      await guardarCodigoAdmin(codigo);
+    } else if(cfg.adminPassword !== codigo){
+      err.textContent='El código no coincide con el registrado.';
+      return;
+    }
+    sesion = { role:'admin' };
+    pantallaAdmin();
+  };
+}
+
+function cabecera(sub){
+  return `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:26px 0 22px;">
+      ${marca(sub)}
+      <button class="btn-fantasma" id="btnSalir">Salir</button>
+    </div>
+  `;
+}
+function ligarSalir(){
+  document.getElementById('btnSalir').onclick = ()=>{ sesion=null; pantallaLogin(); };
+}
+
+function badgeEstado(status){
+  if(status==='aprobado') return '<span class="badge badge-aprobado"><span class="badge-punto"></span>Aprobado</span>';
+  if(status==='revision') return '<span class="badge badge-revision"><span class="badge-punto"></span>En revisión</span>';
+  return '<span class="badge badge-pendiente"><span class="badge-punto"></span>Pendiente</span>';
+}
+
+async function pantallaUsuario(){
+  const u = await obtenerUsuario(sesion.username);
+  const pasos = await obtenerPasosUsuario(u.id);
+  const total = pasos.length;
+  const aprobados = pasos.filter(s=>s.estado==='aprobado').length;
+  const pct = total ? Math.round((aprobados/total)*100) : 0;
+
+  render(`
+    <div style="max-width:640px;margin:0 auto;">
+      ${cabecera('Vista de '+u.nombre)}
+      <div class="tarjeta" style="margin-bottom:20px;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px;">
+          <h2 style="margin:0;font-size:16px;">Tu avance</h2>
+          <span style="font-size:13px;color:var(--tinta-suave);">${aprobados} de ${total} pasos aprobados</span>
+        </div>
+        <div style="height:8px;background:var(--fondo-suave);border-radius:100px;overflow:hidden;">
+          <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--azul),var(--fucsia));border-radius:100px;transition:width .3s;"></div>
+        </div>
+      </div>
+      <div class="tarjeta">
+        <h2 style="margin:0 0 14px;font-size:16px;">Tus pasos</h2>
+        <div id="listaPasos"></div>
+      </div>
+    </div>
+  `);
+  ligarSalir();
+
+  const lista = document.getElementById('listaPasos');
+  lista.innerHTML = pasos.map((s,i)=>`
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;${i>0?'border-top:1px solid var(--borde);':''}">
+      <span style="font-size:14.5px;">${escapar(s.etiqueta)}</span>
+      <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+        ${badgeEstado(s.estado)}
+        ${s.estado==='pendiente' ? `<button class="btn-fucsia" data-id="${s.id}" data-accion="revisar">Marcar en revisión</button>` : ''}
+        ${s.estado==='revision' ? `<button class="btn-fantasma" data-id="${s.id}" data-accion="deshacer">Deshacer</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+
+  lista.querySelectorAll('button[data-accion]').forEach(btn=>{
+    btn.onclick = async ()=>{
+      const nuevoEstado = btn.dataset.accion==='revisar' ? 'revision' : 'pendiente';
+      await actualizarEstadoPaso(btn.dataset.id, nuevoEstado);
+      pantallaUsuario();
+    };
+  });
+}
+
+let vistaAdminActiva = 'tablero';
+
+async function pantallaAdmin(){
+  const plantilla = await obtenerPlantilla();
+  const usuarios = await listarUsuariosConPasos();
+
+  render(`
+    <div>
+      ${cabecera('Tablero de responsable')}
+      <div style="display:flex;gap:4px;background:#fff;border:1px solid var(--borde);padding:4px;border-radius:10px;margin-bottom:22px;width:fit-content;">
+        <button id="tabTablero" style="padding:8px 18px;font-size:13.5px;font-weight:600;">Tablero</button>
+        <button id="tabPlantilla" style="padding:8px 18px;font-size:13.5px;font-weight:600;">Plantilla base</button>
+      </div>
+      <div id="contenidoAdmin"></div>
+    </div>
+  `);
+  ligarSalir();
+
+  function estiloTab(activo){ return activo ? 'background:var(--azul);color:#fff;border-radius:8px;' : 'background:transparent;color:var(--tinta-suave);border-radius:8px;'; }
+  document.getElementById('tabTablero').style.cssText += estiloTab(vistaAdminActiva==='tablero');
+  document.getElementById('tabPlantilla').style.cssText += estiloTab(vistaAdminActiva==='plantilla');
+  document.getElementById('tabTablero').onclick = ()=>{ vistaAdminActiva='tablero'; pantallaAdmin(); };
+  document.getElementById('tabPlantilla').onclick = ()=>{ vistaAdminActiva='plantilla'; pantallaAdmin(); };
+
+  if(vistaAdminActiva==='tablero') renderTablero(usuarios);
+  else renderPlantilla(plantilla);
+}
+
+function renderTablero(usuarios){
+  const cont = document.getElementById('contenidoAdmin');
+  if(usuarios.length===0){
+    cont.innerHTML = '<div class="tarjeta" style="text-align:center;color:var(--tinta-suave);font-size:14px;padding:40px;">Todavía no hay personas registradas. En cuanto alguien entre con su nombre, aparecerá aquí.</div>';
+    return;
+  }
+  cont.innerHTML = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;">'
+    + usuarios.map(u=>{
+        const total = u.steps.length;
+        const aprobados = u.steps.filter(s=>s.estado==='aprobado').length;
+        const enRevision = u.steps.filter(s=>s.estado==='revision').length;
+        const pct = total ? Math.round((aprobados/total)*100) : 0;
+        return `
+        <div class="tarjeta" style="cursor:pointer;" data-user="${u.username}">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
+            <div>
+              <div style="font-weight:600;font-size:15px;">${escapar(u.nombre)}</div>
+              <div style="font-size:12.5px;color:var(--tinta-suave);margin-top:2px;">${aprobados} de ${total} aprobados${enRevision?' · '+enRevision+' en revisión':''}</div>
+            </div>
+            <div class="display" style="font-size:15px;color:${pct===100?'var(--azul)':'var(--tinta)'};">${pct}%</div>
+          </div>
+          <div style="height:6px;background:var(--fondo-suave);border-radius:100px;overflow:hidden;">
+            <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--azul),var(--fucsia));border-radius:100px;"></div>
+          </div>
+        </div>`;
+      }).join('')
+    + '</div>'
+    + '<div id="detalleUsuario" style="margin-top:20px;"></div>';
+
+  cont.querySelectorAll('[data-user]').forEach(card=>{
+    card.onclick = ()=> abrirDetalleUsuario(card.dataset.user);
+  });
+}
+
+async function abrirDetalleUsuario(username){
+  const u = await obtenerUsuario(username);
+  const pasos = await obtenerPasosUsuario(u.id);
+  const det = document.getElementById('detalleUsuario');
+  det.innerHTML = `
+    <div class="tarjeta">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h2 style="margin:0;font-size:16px;">${escapar(u.nombre)}</h2>
+        <button class="btn-fantasma" id="cerrarDetalle">Cerrar</button>
+      </div>
+      <div id="pasosDetalle"></div>
+      <div style="display:flex;gap:8px;margin-top:16px;border-top:1px solid var(--borde);padding-top:16px;">
+        <input type="text" id="nuevoPasoUsuario" placeholder="Agregar un paso solo para ${escapar(u.nombre)}" style="flex:1;">
+        <button class="btn-primario" id="agregarPasoUsuarioBtn">Agregar</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('cerrarDetalle').onclick = ()=>{ det.innerHTML=''; };
+
+  const pasosDiv = document.getElementById('pasosDetalle');
+  pasosDiv.innerHTML = pasos.map((s,i)=>`
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;${i>0?'border-top:1px solid var(--borde);':''}">
+      <span style="font-size:14px;">${escapar(s.etiqueta)}</span>
+      <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+        ${badgeEstado(s.estado)}
+        ${s.estado==='revision' ? `<button class="btn-primario" style="padding:7px 14px;font-size:12.5px;" data-id="${s.id}" data-accion="aprobar">Aprobar</button>` : ''}
+        ${s.estado==='aprobado' ? `<button class="btn-fantasma" style="padding:7px 14px;font-size:12.5px;" data-id="${s.id}" data-accion="revertir">Revertir</button>` : ''}
+        <button class="btn-fantasma" style="padding:7px 10px;font-size:12.5px;" data-id="${s.id}" data-accion="quitar">Quitar</button>
+      </div>
+    </div>
+  `).join('');
+
+  pasosDiv.querySelectorAll('button[data-accion]').forEach(btn=>{
+    btn.onclick = async ()=>{
+      if(btn.dataset.accion==='aprobar'){
+        await actualizarEstadoPaso(btn.dataset.id, 'aprobado');
+      } else if(btn.dataset.accion==='revertir'){
+        await actualizarEstadoPaso(btn.dataset.id, 'revision');
+      } else if(btn.dataset.accion==='quitar'){
+        await quitarPasoUsuario(btn.dataset.id);
+      }
+      renderTablero(await listarUsuariosConPasos());
+      await abrirDetalleUsuario(username);
+    };
+  });
+
+  document.getElementById('agregarPasoUsuarioBtn').onclick = async ()=>{
+    const input = document.getElementById('nuevoPasoUsuario');
+    const label = input.value.trim();
+    if(!label) return;
+    await agregarPasoUsuario(u.id, label);
+    renderTablero(await listarUsuariosConPasos());
+    await abrirDetalleUsuario(username);
+  };
+}
+
+function renderPlantilla(plantilla){
+  const cont = document.getElementById('contenidoAdmin');
+  cont.innerHTML = `
+    <div class="tarjeta" style="max-width:560px;">
+      <h2 style="margin:0 0 6px;font-size:16px;">Pasos base</h2>
+      <p style="font-size:13px;color:var(--tinta-suave);margin:0 0 16px;">Cada persona nueva recibe estos pasos al entrar por primera vez. Los cambios aquí no afectan a quienes ya están registrados.</p>
+      <div id="listaPlantilla"></div>
+      <div style="display:flex;gap:8px;margin-top:16px;border-top:1px solid var(--borde);padding-top:16px;">
+        <input type="text" id="nuevoPasoPlantilla" placeholder="Nombre del nuevo paso">
+        <button class="btn-primario" id="agregarPasoPlantillaBtn" style="flex-shrink:0;">Agregar</button>
+      </div>
+    </div>
+  `;
+  const lista = document.getElementById('listaPlantilla');
+  lista.innerHTML = plantilla.map((p,i)=>`
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 0;${i>0?'border-top:1px solid var(--borde);':''}">
+      <span style="font-size:14px;">${escapar(p.etiqueta)}</span>
+      <button class="btn-fantasma" style="padding:6px 12px;font-size:12.5px;" data-id="${p.id}">Quitar</button>
+    </div>
+  `).join('') || '<p style="font-size:13px;color:var(--tinta-suave);">No hay pasos todavía.</p>';
+
+  lista.querySelectorAll('button[data-id]').forEach(btn=>{
+    btn.onclick = async ()=>{
+      await quitarPasoPlantilla(btn.dataset.id);
+      renderPlantilla(await obtenerPlantilla());
+    };
+  });
+
+  document.getElementById('agregarPasoPlantillaBtn').onclick = async ()=>{
+    const input = document.getElementById('nuevoPasoPlantilla');
+    const label = input.value.trim();
+    if(!label) return;
+    await agregarPasoPlantilla(label);
+    renderPlantilla(await obtenerPlantilla());
+  };
+}
+
+function escapar(str){
+  const d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+pantallaInicio().then(pantallaLogin);
+</script>
+</body>
+</html>
