@@ -134,7 +134,7 @@ function marca(sub){
   return '<div style="display:flex;align-items:center;gap:10px;">'
     + '<div style="width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,var(--azul),var(--fucsia));flex-shrink:0;"></div>'
     + '<div><div class="display" style="font-size:17px;line-height:1.1;">Seguimiento</div>'
-    + (sub ? '<div style="font-size:12px;color:var(--tinta-suave);">'+sub+'</div>' : '')
+    + (sub ? '<div style="font-size:12px;color:var(--tinta-suave);">'+escapar(sub)+'</div>' : '')
     + '</div></div>';
 }
 
@@ -392,7 +392,7 @@ function renderTablero(usuarios){
         const enRevision = u.steps.filter(s=>s.estado==='revision').length;
         const pct = total ? Math.round((aprobados/total)*100) : 0;
         return `
-        <div class="tarjeta" style="cursor:pointer;" data-user="${u.username}">
+        <div class="tarjeta" style="cursor:pointer;" data-user="${escapar(u.username)}">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
             <div>
               <div style="font-weight:600;font-size:15px;">${escapar(u.nombre)}</div>
